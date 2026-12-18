@@ -1,6 +1,6 @@
 # What
 
-What is it? It's a DIY remote controller for the Quntis Monitor Light Bar PRO+ (Typenr.: LI-HY-208-BK). This light bar can be used to lit the desk in front of your monitor. It comes with a remote controller to turn it on/off and control the dimming and light color:  
+What is it? It's a DIY remote controller for the Quntis Monitor Light Bar PRO+ (Typenr.: LI-HY-208-BK). For the LI-HY-0214 (ScreenLinear Glow), see [LI-HY-0214](#li-hy-0214-screenlinear-glow-native-esp-idf-component). This light bar can be used to lit the desk in front of your monitor. It comes with a remote controller to turn it on/off and control the dimming and light color:  
 
 ![Screenshot](Images/Quntis%20LED%20bar.jpg)
 
@@ -84,6 +84,48 @@ Make sure it is on then press the **Calibrate** switch. This calibration walks i
 
 ![Screenshot](Images/ESP32_ESPHome_HomeAssistant.png)
 
+
+## LI-HY-0214 (ScreenLinear Glow): native ESP-IDF component
+
+The LI-HY-0214 (grey `-GY` and white `-WT`) uses a different radio protocol than the PRO+, so the code above does not work with it. The [`quntis_0214`](components/quntis_0214) component supports it:
+
+- It uses ESPHome's own `spi:` bus and the ESP-IDF framework. Arduino is not necessary.
+- It controls the front light (on/off, brightness, color temperature 3000-6500 K) and the backlight (separate switch).
+- It also listens to the original remote. Each packet carries the full lamp state, so Home Assistant follows the remote and no calibration is necessary.
+- It can find your remote's address and id itself. The sniffer is not necessary.
+
+### Setup
+
+1. Wire the nRF24L01 as for the sniffer. A 10 µF capacitor between VCC and GND near the module helps.
+2. Copy [`example-esphome-config-0214.yaml`](example-esphome-config-0214.yaml). Remove the `address` and `remote_id` lines and flash it.
+3. Open the logs and press a button on the remote. The component logs a line like this:
+   ```
+   [quntis_0214] Remote heard. Add to your YAML: address: [0x12, 0x34, 0x56, 0x78, 0x9A], remote_id: [0xAA, 0xBB, 0xCC, 0xDD]
+   ```
+4. Put the two values in the YAML and flash again. The light and the backlight switch now work from Home Assistant.
+
+### Protocol
+
+Decoded from a LI-HY-0214-GY. It has the same framing as the LI-HY-0213-GY in [gharl77/Quntis-LED-Controller](https://github.com/gharl77/Quntis-LED-Controller).
+
+- Radio: Panchip XN297 on the remote. An nRF24L01+ works with: 1 Mbps, nRF24 CRC off, auto-ack off, 3-byte address `55 0F 71` (the XN297 sync `71 0F 55`, LSB first). The remote sends on channels 19, 53 and 80 (2419/2453/2480 MHz, seen on a -WT in #2). The component uses 80, tested on a -GY.
+- Packet (19 bytes after the sync): `[address x5] [11 scrambled data bytes] [CRC x2] [AF]`.
+- Scrambling: each data byte is XORed with `BC E5 66 0D AE 8C 88 12 69 EE 1F`, then its bits are reversed.
+- CRC-16 over the first 16 bytes: polynomial `0x1021`, init `0xB5D2`, final XOR `0xF494`.
+- Data bytes after descrambling:
+
+| Byte | Meaning |
+|---|---|
+| 0-3 | Remote id |
+| 4 | Command, always `30` |
+| 5 | Brightness: `00` = front light off, `03`-`FF` = on |
+| 6 | Color temperature: `00` = 3000 K, `47` = 4000 K, `A2` = 5000 K, `FF` = 6500 K |
+| 7 | Backlight: `00` = off, `E9` = on |
+| 8 | Mode, `01` |
+| 9 | Counter, +1 for each button press |
+| 10 | Sum of bytes 0-9 (mod 256) |
+
+The remote sends each packet about 12 times. The component sends 20 times and continues from the counter of the last remote press it heard.
 
 Have fun and enjoy your new smart light 💡🎉
 
