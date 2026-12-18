@@ -1,0 +1,58 @@
+# Quntis LI-HY-0214 (ScreenLinear Glow) with the native quntis_0214 component.
+# Runs on ESP-IDF, no Arduino. Same wiring as the sniffer (ESP32-C3 Super Mini).
+substitutions:
+  slug: quntis-0214
+  name: "Quntis Monitor Light"
+
+esphome:
+  name: ${slug}
+  friendly_name: ${name}
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  framework:
+    type: esp-idf
+
+external_components:
+  source: github://bluemaex/Quntis-LED-Controller
+  components: [ quntis_0214 ]
+
+logger:
+
+api:
+  encryption:
+    key: !secret esphome_encryption_key
+
+ota:
+  platform: esphome
+
+wifi:
+  ssid: !secret esphome_wifi_ssid
+  password: !secret esphome_wifi_password
+
+spi:
+  clk_pin: GPIO2
+  mosi_pin: GPIO4
+  miso_pin: GPIO3
+
+quntis_0214:
+  cs_pin: GPIO5
+  ce_pin: GPIO1
+  # Leave these two out on the first flash, press a button on the remote and copy
+  # the values from the "Remote heard" line in the logs.
+  address: [0x20, 0x21, 0x01, 0x31, 0xAA]
+  remote_id: [0x00, 0x00, 0x00, 0x00]
+  # channel: 80   # default. The lamp also listens on 19 and 53.
+  # repeats: 20   # packets per command, like the remote's burst
+
+light:
+  - platform: quntis_0214
+    name: "Front light"
+    restore_mode: RESTORE_DEFAULT_OFF
+    default_transition_length: 0s
+    gamma_correct: 1.0
+
+switch:
+  - platform: quntis_0214
+    name: "Backlight"
